@@ -149,6 +149,18 @@ typedef void (*nvnc_log_fn)(const struct nvnc_log_data*, const char* message);
 typedef bool (*nvnc_desktop_layout_fn)(
 		struct nvnc_client*, const struct nvnc_desktop_layout*);
 
+struct nvnc_touch_slot {
+	uint8_t  id;
+	uint8_t  type;      /* 0=down, 1=move, 2=up */
+	uint16_t x;         /* normalized 0-65535 */
+	uint16_t y;
+	uint16_t pressure;
+};
+
+typedef void (*nvnc_touch_fn)(struct nvnc_client*,
+                              const struct nvnc_touch_slot* slots,
+                              uint8_t count);
+
 extern const char nvnc_version[];
 
 struct nvnc* nvnc_new(void);
@@ -206,6 +218,7 @@ void nvnc_set_new_client_fn(struct nvnc* self, nvnc_client_fn);
 void nvnc_set_client_cleanup_fn(struct nvnc_client* self, nvnc_client_fn fn);
 void nvnc_set_cut_text_fn(struct nvnc*, nvnc_cut_text_fn fn);
 void nvnc_set_desktop_layout_fn(struct nvnc* self, nvnc_desktop_layout_fn);
+void nvnc_set_touch_fn(struct nvnc* self, nvnc_touch_fn fn);
 
 bool nvnc_has_auth(void);
 int nvnc_enable_auth(struct nvnc* self, enum nvnc_auth_flags flags,
