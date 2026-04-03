@@ -146,6 +146,7 @@ struct nvnc_client {
 	struct bwe* bwe;
 	int32_t inflight_bytes;
 	bool has_ext_mouse_buttons;
+	bool touch_supported;
 	struct aml_idle* close_task;
 	bool needs_desktop_name_update;
 
@@ -199,6 +200,7 @@ struct nvnc {
 	nvnc_cut_text_fn cut_text_fn;
 	struct cut_text ext_clipboard_provide_msg;
 	nvnc_desktop_layout_fn desktop_layout_fn;
+	nvnc_touch_fn touch_fn;
 	int n_displays;
 	struct nvnc_display* displays[NVNC_FB_COMPOSITE_MAX];
 	struct {

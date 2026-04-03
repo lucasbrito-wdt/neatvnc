@@ -96,6 +96,7 @@ static void sockaddr_to_string(char* dst, size_t sz,
 static const char* encoding_to_string(enum rfb_encodings encoding);
 static bool client_send_led_state(struct nvnc_client* client);
 static void process_pending_fence(struct nvnc_client* client);
+static int on_client_touch_event(struct nvnc_client* client);
 
 #if defined(PROJECT_VERSION)
 EXPORT const char nvnc_version[] = PROJECT_VERSION;
@@ -759,6 +760,7 @@ static int on_client_set_encodings(struct nvnc_client* client)
 		case RFB_ENCODING_EXTENDED_CLIPBOARD:
 		case RFB_ENCODING_CONTINUOUSUPDATES:
 		case RFB_ENCODING_EXT_MOUSE_BUTTONS:
+		case RFB_ENCODING_TOUCH:
 		case RFB_ENCODING_FENCE:
 #ifdef ENABLE_EXPERIMENTAL
 		case RFB_ENCODING_PTS:
@@ -897,6 +899,7 @@ static const char* encoding_to_string(enum rfb_encodings encoding)
 	case RFB_ENCODING_CONTINUOUSUPDATES: return "continuous-updates";
 	case RFB_ENCODING_FENCE: return "fence";
 	case RFB_ENCODING_EXT_MOUSE_BUTTONS: return "extended-mouse-buttons";
+	case RFB_ENCODING_TOUCH: return "touch";
 	}
 	return "UNKNOWN";
 }
@@ -1237,6 +1240,9 @@ static int on_client_qemu_event(struct nvnc_client* client)
 	enum rfb_client_to_server_qemu_msg_type subtype =
 	        client->msg_buffer[client->buffer_index + 1];
 
+	if (subtype == RFB_TOUCH_EVENT_SUBTYPE)
+		return on_client_touch_event(client);
+
 	switch (subtype) {
 	case RFB_CLIENT_TO_SERVER_QEMU_KEY_EVENT:
 		return on_client_qemu_key_event(client);
@@ -1246,6 +1252,41 @@ static int on_client_qemu_event(struct nvnc_client* client)
 			client);
 	nvnc_client_close(client);
 	return -1;
+}
+
+static int on_client_touch_event(struct nvnc_client* client)
+{
+	struct nvnc* server = client->server;
+
+	struct rfb_touch_event_msg* msg =
+	        (struct rfb_touch_event_msg*)(client->msg_buffer +
+	                                      client->buffer_index);
+
+	if (client->buffer_len - client->buffer_index < sizeof(*msg))
+		return 0;
+
+	uint8_t num_slots = msg->num_slots;
+	size_t total_size = sizeof(*msg) + num_slots * sizeof(struct rfb_touch_slot);
+
+	if (client->buffer_len - client->buffer_index < total_size)
+		return 0;
+
+	nvnc_touch_fn touch_fn = server->touch_fn;
+	if (!touch_fn)
+		return total_size;
+
+	struct nvnc_touch_slot slots[num_slots];
+	for (uint8_t i = 0; i < num_slots; ++i) {
+		slots[i].id = msg->slots[i].slot_id;
+		slots[i].type = msg->slots[i].event_type;
+		slots[i].x = ntohs(msg->slots[i].x);
+		slots[i].y = ntohs(msg->slots[i].y);
+		slots[i].pressure = ntohs(msg->slots[i].pressure);
+	}
+
+	touch_fn(client, slots, num_slots);
+
+	return total_size;
 }
 
 static int on_client_pointer_event(struct nvnc_client* client)
@@ -2832,7 +2873,9 @@ static bool send_ext_support_frame(struct nvnc_client* client)
 	int has_ntp = client_has_encoding(client, RFB_ENCODING_NTP);
 	int has_ext_mouse_buttons =
 		client_has_encoding(client, RFB_ENCODING_EXT_MOUSE_BUTTONS);
-	int n_rects = has_qemu_ext + has_ntp + has_ext_mouse_buttons;
+	int has_touch =
+		client_has_encoding(client, RFB_ENCODING_TOUCH);
+	int n_rects = has_qemu_ext + has_ntp + has_ext_mouse_buttons + has_touch;
 	if (n_rects == 0)
 		return false;
 
@@ -2862,6 +2905,14 @@ static bool send_ext_support_frame(struct nvnc_client* client)
 		};
 		stream_write(client->net_stream, &rect, sizeof(rect), NULL, NULL);
 		client->has_ext_mouse_buttons = true;
+	}
+
+	if (has_touch) {
+		struct rfb_server_fb_rect rect = {
+			.encoding = htonl(RFB_ENCODING_TOUCH),
+		};
+		stream_write(client->net_stream, &rect, sizeof(rect), NULL, NULL);
+		client->touch_supported = true;
 	}
 
 	return true;
@@ -2950,6 +3001,12 @@ EXPORT
 void nvnc_set_desktop_layout_fn(struct nvnc* self, nvnc_desktop_layout_fn fn)
 {
 	self->desktop_layout_fn = fn;
+}
+
+EXPORT
+void nvnc_set_touch_fn(struct nvnc* self, nvnc_touch_fn fn)
+{
+	self->touch_fn = fn;
 }
 
 EXPORT
