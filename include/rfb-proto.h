@@ -77,6 +77,7 @@ enum rfb_encodings {
 	RFB_ENCODING_FENCE = -312,
 	RFB_ENCODING_CONTINUOUSUPDATES = -313,
 	RFB_ENCODING_EXT_MOUSE_BUTTONS = -316,
+	RFB_ENCODING_TOUCH = -511,
 	RFB_ENCODING_PTS = -1000,
 	RFB_ENCODING_NTP = -1001,
 	RFB_ENCODING_VMWARE_LED_STATE = 0x574d5668,
@@ -236,6 +237,30 @@ struct rfb_ext_client_pointer_event_msg {
 	uint16_t x;
 	uint16_t y;
 	uint8_t ext_button_mask;
+} RFB_PACKED;
+
+#define RFB_TOUCH_EVENT_SUBTYPE 0x54 /* 'T' */
+
+enum rfb_touch_event_type {
+	RFB_TOUCH_DOWN = 0,
+	RFB_TOUCH_MOVE = 1,
+	RFB_TOUCH_UP   = 2,
+};
+
+struct rfb_touch_slot {
+	uint8_t  slot_id;
+	uint8_t  event_type;
+	uint16_t x;
+	uint16_t y;
+	uint16_t pressure;
+} RFB_PACKED;
+
+struct rfb_touch_event_msg {
+	uint8_t type;
+	uint8_t subtype;
+	uint8_t num_slots;
+	uint8_t padding;
+	struct rfb_touch_slot slots[0];
 } RFB_PACKED;
 
 struct rfb_ext_clipboard_msg {
